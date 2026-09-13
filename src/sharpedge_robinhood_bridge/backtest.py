@@ -16,7 +16,6 @@ for color, never as the headline.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
@@ -29,7 +28,7 @@ class GradedTrade:
     session: str
     action: str
     reason: str
-    direction: str | None          # "call" | "put" | None
+    direction: str | None  # "call" | "put" | None
     fwd_return_pct: float
     signed_return_pct: float | None  # forward return aligned to direction
     win: bool | None
@@ -98,9 +97,13 @@ def grade_signal(
     pass an explicit UNAVAILABLE context so ``decide`` does NOT reach into the
     live execution-state file (that would be lookahead + non-reproducible).
     """
-    session = str(signal.get("session") or signal.get("date") or signal.get("ts") or "?")
+    session = str(
+        signal.get("session") or signal.get("date") or signal.get("ts") or "?"
+    )
     if analytics is None:
-        analytics = AnalyticsContext(available=False, fresh=False, note="backtest: no point-in-time analytics")
+        analytics = AnalyticsContext(
+            available=False, fresh=False, note="backtest: no point-in-time analytics"
+        )
     decision = decide(signal, analytics=analytics)
     action = decision["action"]
     reason = decision["reason"]
@@ -112,7 +115,9 @@ def grade_signal(
     right = (legs[0]["right"] if legs else "call").lower()
     sign = 1.0 if right == "call" else -1.0
     signed = fwd_return_pct * sign
-    return GradedTrade(session, action, reason, right, fwd_return_pct, signed, signed > 0)
+    return GradedTrade(
+        session, action, reason, right, fwd_return_pct, signed, signed > 0
+    )
 
 
 def run_backtest(

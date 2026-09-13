@@ -33,9 +33,9 @@ from .router import plan_command
 # --------------------------------------------------------------------------
 KILL_SWITCH = Path(os.path.expanduser("~/.sharpedge_kill"))
 ALLOWED_SYMBOLS = {"SPY"}
-MAX_EQUITY_QTY = 1            # 1 share max while testing the live path
-MAX_OPTION_CONTRACTS = 1      # 1 contract max
-MAX_NOTIONAL_USD = 1500.0     # hard ceiling on a single order's notional
+MAX_EQUITY_QTY = 1  # 1 share max while testing the live path
+MAX_OPTION_CONTRACTS = 1  # 1 contract max
+MAX_NOTIONAL_USD = 1500.0  # hard ceiling on a single order's notional
 ALLOWED_SIDES = {"buy", "sell"}
 ALLOWED_TYPES = {"market", "limit"}
 
@@ -43,14 +43,17 @@ ALLOWED_TYPES = {"market", "limit"}
 @dataclass
 class OrderIntent:
     symbol: str
-    side: str                 # buy | sell
+    side: str  # buy | sell
     quantity: int
-    order_type: str           # market | limit
+    order_type: str  # market | limit
     limit_price: float | None = None
-    asset: str = "equity"     # equity | option
+    asset: str = "equity"  # equity | option
     option_legs: list[dict[str, Any]] = field(default_factory=list)
     rationale: str = ""
     source_signal: dict[str, Any] = field(default_factory=dict)
+    intent_stage: str = "entry"
+    position_effect: str = "open"
+    execution_context: dict[str, Any] = field(default_factory=dict)
 
     def notional(self) -> float:
         ref = self.limit_price or float(self.source_signal.get("spot", 0) or 0)
@@ -72,7 +75,9 @@ def risk_check(intent: OrderIntent) -> RiskResult:
         blocks.append(f"KILL SWITCH active ({KILL_SWITCH}) - all trading halted.")
 
     if intent.symbol.upper() not in ALLOWED_SYMBOLS:
-        blocks.append(f"Symbol {intent.symbol} not in allow-list {sorted(ALLOWED_SYMBOLS)}.")
+        blocks.append(
+            f"Symbol {intent.symbol} not in allow-list {sorted(ALLOWED_SYMBOLS)}."
+        )
     if intent.side not in ALLOWED_SIDES:
         blocks.append(f"Side '{intent.side}' invalid.")
     if intent.order_type not in ALLOWED_TYPES:
@@ -81,17 +86,25 @@ def risk_check(intent: OrderIntent) -> RiskResult:
         blocks.append("Limit order requires a limit_price.")
 
     if intent.asset == "equity" and intent.quantity > MAX_EQUITY_QTY:
-        blocks.append(f"Equity qty {intent.quantity} exceeds tiny-size cap {MAX_EQUITY_QTY}.")
+        blocks.append(
+            f"Equity qty {intent.quantity} exceeds tiny-size cap {MAX_EQUITY_QTY}."
+        )
     if intent.asset == "option" and intent.quantity > MAX_OPTION_CONTRACTS:
-        blocks.append(f"Option contracts {intent.quantity} exceeds cap {MAX_OPTION_CONTRACTS}.")
+        blocks.append(
+            f"Option contracts {intent.quantity} exceeds cap {MAX_OPTION_CONTRACTS}."
+        )
     if intent.quantity < 1:
         blocks.append("Quantity must be >= 1.")
 
     notional = intent.notional()
     if notional > MAX_NOTIONAL_USD:
-        blocks.append(f"Notional ${notional:.2f} exceeds ceiling ${MAX_NOTIONAL_USD:.2f}.")
+        blocks.append(
+            f"Notional ${notional:.2f} exceeds ceiling ${MAX_NOTIONAL_USD:.2f}."
+        )
     else:
-        notes.append(f"Notional ${notional:.2f} within ${MAX_NOTIONAL_USD:.2f} ceiling.")
+        notes.append(
+            f"Notional ${notional:.2f} within ${MAX_NOTIONAL_USD:.2f} ceiling."
+        )
 
     return RiskResult(ok=not blocks, blocks=blocks, notes=notes)
 
@@ -108,10 +121,16 @@ def build_delegation_payload(intent: OrderIntent) -> dict[str, Any]:
         "limit_price": intent.limit_price,
         "time_in_force": "day",
         "option_legs": legs,
+        "contract_selection": (legs[0].get("selection_context") if legs else {}),
+        "intent_stage": intent.intent_stage,
+        "position_effect": intent.position_effect,
+        "execution_context": intent.execution_context,
     }
 
 
-def prepare_trade(intent: OrderIntent, *, command: str = "order_submit") -> dict[str, Any]:
+def prepare_trade(
+    intent: OrderIntent, *, command: str = "order_submit"
+) -> dict[str, Any]:
     """Run the full pipeline up to (but not through) the operator gate."""
     risk = risk_check(intent)
     plan = plan_command(command, build_delegation_payload(intent))
@@ -150,10 +169,10 @@ def prepare_trade(intent: OrderIntent, *, command: str = "order_submit") -> dict
 # Deterministic decision rule: signal.json -> OrderIntent or stand-down.
 # Conservative on purpose. Most days = stand down. Honest > busy.
 # --------------------------------------------------------------------------
-WALL_PROXIMITY_PCT = 0.20   # within 0.2% of a wall = no fresh entry
-MIN_VOL_MULT = 1.2          # need volume confirmation
-MIN_VS_VWAP = 0.05          # need to be clearly on one side of VWAP
-MIN_MOM = 0.05              # need real 15m thrust
+WALL_PROXIMITY_PCT = 0.20  # within 0.2% of a wall = no fresh entry
+MIN_VOL_MULT = 1.2  # need volume confirmation
+MIN_VS_VWAP = 0.05  # need to be clearly on one side of VWAP
+MIN_MOM = 0.05  # need real 15m thrust
 # Daily analytics may only TIGHTEN execution. A fresh range-day read whose
 # range probability exceeds trend probability by this margin vetoes a runner long.
 RANGE_VETO_MARGIN = 0.20
@@ -166,10 +185,12 @@ FADE_EDGE_PCT = 0.30
 #  - a TIGHT intraday channel = an active coil at the wall. SPY coils FADE (dealer
 #    long-gamma suppresses breakouts), so a tight channel STRENGTHENS the fade.
 #  - we need ROOM back to the magnet to make the reversion worth trading.
-FADE_COIL_MAX_WIDTH_PCT = 0.30   # micro.ch_width_pct <= this = coiled
-FADE_MIN_ROOM_PCT = 0.08         # need >= this % distance spot->magnet to fade
+FADE_COIL_MAX_WIDTH_PCT = 0.30  # micro.ch_width_pct <= this = coiled
+FADE_MIN_ROOM_PCT = 0.08  # need >= this % distance spot->magnet to fade
 # Pay up to this fraction over the model premium to get a marketable buy fill.
 ENTRY_LIMIT_MARKUP = 0.02
+# Discount by this fraction under the model premium to get a marketable sell close.
+EXIT_LIMIT_DISCOUNT = 0.02
 
 
 def _load_analytics(signal, analytics):
@@ -198,21 +219,44 @@ def _trend_favored(a: AnalyticsContext) -> bool:
     )
 
 
-def _option_intent(
-    signal: dict[str, Any], right: str, rationale: str
-) -> OrderIntent:
-    """Assemble a 1-contract buy-to-open OrderIntent from a signal.
+def _edge_token_state(signal: dict[str, Any]) -> dict[str, Any]:
+    edge_token = signal.get("edge_token_position")
+    return edge_token if isinstance(edge_token, dict) else {}
 
-    SharpEdge trades ONE options contract. There is no equity path. The limit
-    is the model premium marked up slightly so a buy is actually fillable, and
-    notional() then prices off that premium (x100) instead of the underlying.
-    """
-    leg = build_option_leg(signal, right)
+
+def _right_from_edge_side(value: Any) -> str:
+    side = str(value or "").upper()
+    if side == "CALLS":
+        return "call"
+    if side == "PUTS":
+        return "put"
+    return ""
+
+
+def _limit_price_from_premium(premium: float, side: str) -> float:
+    if side == "sell":
+        return round(max(premium * (1 - EXIT_LIMIT_DISCOUNT), 0.01), 2)
+    return round(max(premium * (1 + ENTRY_LIMIT_MARKUP), 0.01), 2)
+
+
+def _option_intent(
+    signal: dict[str, Any],
+    right: str,
+    rationale: str,
+    *,
+    side: str = "buy",
+    leg_action: str = "buy_to_open",
+    intent_stage: str = "entry",
+    position_effect: str = "open",
+    execution_context: dict[str, Any] | None = None,
+) -> OrderIntent:
+    """Assemble a 1-contract options OrderIntent from a signal."""
+    leg = build_option_leg(signal, right, action=leg_action)
     premium = max(float(leg["est_premium"]), 0.01)
-    limit = round(premium * (1 + ENTRY_LIMIT_MARKUP), 2)
+    limit = _limit_price_from_premium(premium, side)
     return OrderIntent(
         symbol=signal.get("symbol", "SPY"),
-        side="buy",
+        side=side,
         quantity=1,
         order_type="limit",
         limit_price=limit,
@@ -220,7 +264,115 @@ def _option_intent(
         option_legs=[leg],
         rationale=rationale,
         source_signal=signal,
+        intent_stage=intent_stage,
+        position_effect=position_effect,
+        execution_context=execution_context or {},
     )
+
+
+def build_edge_token_intents(
+    signal: dict[str, Any],
+    edge_token: dict[str, Any] | None = None,
+) -> tuple[str, list[OrderIntent]]:
+    edge_token = edge_token or _edge_token_state(signal)
+    action = str(edge_token.get("suggested_action") or "stand_down").lower()
+    reason = str(
+        edge_token.get("action_reason") or "edge-token action requested"
+    ).strip()
+    base_context = {
+        "edge_token_action": action,
+        "recommended_actions": list(edge_token.get("recommended_actions") or []),
+        "contracts_held": edge_token.get("contracts_held"),
+        "contracts_delta": edge_token.get("contracts_delta"),
+        "current_token": edge_token.get("current_token"),
+        "closing_token": edge_token.get("closing_token"),
+    }
+
+    if action == "enter_call":
+        return "entry", [
+            _option_intent(
+                signal,
+                "call",
+                reason,
+                intent_stage="entry",
+                position_effect="open",
+                execution_context=base_context,
+            )
+        ]
+
+    if action == "enter_put":
+        return "entry", [
+            _option_intent(
+                signal,
+                "put",
+                reason,
+                intent_stage="entry",
+                position_effect="open",
+                execution_context=base_context,
+            )
+        ]
+
+    if action == "close_position":
+        close_token = (
+            edge_token.get("closing_token") or edge_token.get("current_token") or {}
+        )
+        close_right = _right_from_edge_side(close_token.get("side"))
+        if not close_right:
+            return "idle", []
+        return "close", [
+            _option_intent(
+                signal,
+                close_right,
+                reason,
+                side="sell",
+                leg_action="sell_to_close",
+                intent_stage="close",
+                position_effect="close",
+                execution_context={
+                    **base_context,
+                    "position_lookup": close_token,
+                },
+            )
+        ]
+
+    if action in {"flip_to_call", "flip_to_put"}:
+        close_token = (
+            edge_token.get("closing_token") or edge_token.get("current_token") or {}
+        )
+        close_right = _right_from_edge_side(close_token.get("side"))
+        open_right = "call" if action.endswith("call") else "put"
+        intents: list[OrderIntent] = []
+        if close_right:
+            intents.append(
+                _option_intent(
+                    signal,
+                    close_right,
+                    reason,
+                    side="sell",
+                    leg_action="sell_to_close",
+                    intent_stage="close",
+                    position_effect="close",
+                    execution_context={
+                        **base_context,
+                        "position_lookup": close_token,
+                    },
+                )
+            )
+        intents.append(
+            _option_intent(
+                signal,
+                open_right,
+                reason,
+                intent_stage="entry",
+                position_effect="open",
+                execution_context=base_context,
+            )
+        )
+        return "rotate", intents
+
+    if action == "hold":
+        return "hold", []
+    return "idle", []
 
 
 def decide(
@@ -244,10 +396,32 @@ def decide(
 
     if test:
         intent = _option_intent(
-            signal, "call",
+            signal,
+            "call",
             "TEST MODE path validation (1 ATM call contract, limit at model premium).",
         )
         return {"action": "trade", "reason": "test mode", "intent": intent}
+
+    edge_token = _edge_token_state(signal)
+    lifecycle_action, edge_token_intents = build_edge_token_intents(signal, edge_token)
+    if edge_token_intents:
+        return {
+            "action": "trade",
+            "reason": edge_token.get("action_reason") or "edge-token lifecycle action",
+            "intent": edge_token_intents[0],
+            "intents": edge_token_intents,
+            "lifecycle_action": lifecycle_action,
+            "decision_source": "edge_token_position",
+        }
+    if lifecycle_action == "hold":
+        return {
+            "action": "stand_down",
+            "reason": edge_token.get("action_reason")
+            or "edge token still active; hold the current position",
+            "intent": None,
+            "lifecycle_action": lifecycle_action,
+            "decision_source": "edge_token_position",
+        }
 
     regime = signal.get("gamma_regime")
 
@@ -258,8 +432,11 @@ def decide(
         return _runner_decision(signal, spot, analytics)
     if regime == "positive":
         return _fade_decision(signal, spot, analytics)
-    return {"action": "stand_down",
-            "reason": f"gamma regime '{regime}' unknown - no playbook", "intent": None}
+    return {
+        "action": "stand_down",
+        "reason": f"gamma regime '{regime}' unknown - no playbook",
+        "intent": None,
+    }
 
 
 def _runner_decision(signal, spot, analytics):
@@ -270,28 +447,44 @@ def _runner_decision(signal, spot, analytics):
     cw, pw = signal.get("call_wall"), signal.get("put_wall")
 
     if vol < MIN_VOL_MULT:
-        return {"action": "stand_down",
-                "reason": f"volume {vol:.1f}x < {MIN_VOL_MULT}x - move not confirmed", "intent": None}
+        return {
+            "action": "stand_down",
+            "reason": f"volume {vol:.1f}x < {MIN_VOL_MULT}x - move not confirmed",
+            "intent": None,
+        }
     # sitting ON a wall = bad breakout entry
     for wall, name in ((cw, "call wall"), (pw, "put wall")):
         if wall and abs(spot - wall) / spot * 100 < WALL_PROXIMITY_PCT:
-            return {"action": "stand_down",
-                    "reason": f"price pinned to {name} ${wall:g}", "intent": None}
+            return {
+                "action": "stand_down",
+                "reason": f"price pinned to {name} ${wall:g}",
+                "intent": None,
+            }
     if not (vs_vwap > MIN_VS_VWAP and mom > MIN_MOM):
-        return {"action": "stand_down",
-                "reason": "runner regime but no thrust (need vs-VWAP + 15m momentum)", "intent": None}
+        return {
+            "action": "stand_down",
+            "reason": "runner regime but no thrust (need vs-VWAP + 15m momentum)",
+            "intent": None,
+        }
 
     analytics = _load_analytics(signal, analytics)
     if _range_favored(analytics):
-        return {"action": "stand_down",
-                "reason": (f"daily regime favors range (P_range {analytics.prob_range:.2f} > "
-                           f"P_trend {analytics.prob_trend:.2f}) - runner long vetoed"),
-                "intent": None}
+        return {
+            "action": "stand_down",
+            "reason": (
+                f"daily regime favors range (P_range {analytics.prob_range:.2f} > "
+                f"P_trend {analytics.prob_trend:.2f}) - runner long vetoed"
+            ),
+            "intent": None,
+        }
     intent = _option_intent(
-        signal, "call",
-        (f"Runner day (neg gamma), price {vs_vwap:+.2f}% above VWAP, "
-         f"15m mom {mom:+.2f}%, vol {vol:.1f}x confirms. Long ATM call, bias to call wall. "
-         f"[analytics: {analytics.note}]"),
+        signal,
+        "call",
+        (
+            f"Runner day (neg gamma), price {vs_vwap:+.2f}% above VWAP, "
+            f"15m mom {mom:+.2f}%, vol {vol:.1f}x confirms. Long ATM call, bias to call wall. "
+            f"[analytics: {analytics.note}]"
+        ),
     )
     return {"action": "trade", "reason": "confirmed bullish runner", "intent": intent}
 
@@ -312,22 +505,31 @@ def _fade_decision(signal, spot, analytics):
     near_call = dist_call is not None and dist_call <= FADE_EDGE_PCT
     near_put = dist_put is not None and dist_put <= FADE_EDGE_PCT
     if not (near_call or near_put):
-        return {"action": "stand_down",
-                "reason": "sticky day but price not at an edge to fade", "intent": None}
+        return {
+            "action": "stand_down",
+            "reason": "sticky day but price not at an edge to fade",
+            "intent": None,
+        }
 
     # need ROOM back to the magnet for the reversion to be worth trading
     room_pct = abs(spot - magnet) / spot * 100 if magnet else None
     if room_pct is not None and room_pct < FADE_MIN_ROOM_PCT:
-        return {"action": "stand_down",
-                "reason": f"price already at magnet ${magnet:g} (room {room_pct:.2f}%) - nothing to fade",
-                "intent": None}
+        return {
+            "action": "stand_down",
+            "reason": f"price already at magnet ${magnet:g} (room {room_pct:.2f}%) - nothing to fade",
+            "intent": None,
+        }
 
     analytics = _load_analytics(signal, analytics)
     if _trend_favored(analytics):
-        return {"action": "stand_down",
-                "reason": (f"daily regime favors trend (P_trend {analytics.prob_trend:.2f} > "
-                           f"P_range {analytics.prob_range:.2f}) - fade vetoed"),
-                "intent": None}
+        return {
+            "action": "stand_down",
+            "reason": (
+                f"daily regime favors trend (P_trend {analytics.prob_trend:.2f} > "
+                f"P_range {analytics.prob_range:.2f}) - fade vetoed"
+            ),
+            "intent": None,
+        }
 
     # if price hugs both edges (very tight range), fade the nearer one
     fade_call = near_call and (not near_put or (dist_call or 9) <= (dist_put or 9))
@@ -345,8 +547,12 @@ def _fade_decision(signal, spot, analytics):
     ch_width = micro.get("ch_width_pct")
     exp_move = mag.get("exp_move_realized_pct")
     coiled = ch_width is not None and ch_width <= FADE_COIL_MAX_WIDTH_PCT
-    move_reaches = (exp_move is not None and room_pct is not None and exp_move >= room_pct)
-    conviction = "HIGH" if (coiled and (move_reaches or exp_move is None)) else "standard"
+    move_reaches = (
+        exp_move is not None and room_pct is not None and exp_move >= room_pct
+    )
+    conviction = (
+        "HIGH" if (coiled and (move_reaches or exp_move is None)) else "standard"
+    )
 
     tags = []
     if coiled:
@@ -354,12 +560,18 @@ def _fade_decision(signal, spot, analytics):
     if room_pct is not None:
         tags.append(f"room {room_pct:.2f}%->magnet ${magnet:g}")
     if exp_move is not None:
-        tags.append(f"exp move {exp_move:.2f}%" + (" reaches" if move_reaches else " short of target"))
+        tags.append(
+            f"exp move {exp_move:.2f}%"
+            + (" reaches" if move_reaches else " short of target")
+        )
     tag_txt = "; ".join(tags)
     intent = _option_intent(
-        signal, right,
-        (f"FADE [{conviction}] {edge} -> revert to magnet. 1 {right.upper()} contract. "
-         f"{tag_txt}. [analytics: {analytics.note}]"),
+        signal,
+        right,
+        (
+            f"FADE [{conviction}] {edge} -> revert to magnet. 1 {right.upper()} contract. "
+            f"{tag_txt}. [analytics: {analytics.note}]"
+        ),
     )
     return {"action": "trade", "reason": f"{reason} ({conviction})", "intent": intent}
 

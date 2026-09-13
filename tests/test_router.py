@@ -55,8 +55,12 @@ class RouterTests(unittest.TestCase):
 
     def test_run_create_watchlist_returns_existing_state_queue(self) -> None:
         with TemporaryDirectory() as temp_dir:
-            first = run_command("create_watchlist", {"name": "Candidate"}, base_dir=Path(temp_dir))
-            second = run_command("create_watchlist", {"name": "candidate"}, base_dir=Path(temp_dir))
+            first = run_command(
+                "create_watchlist", {"name": "Candidate"}, base_dir=Path(temp_dir)
+            )
+            second = run_command(
+                "create_watchlist", {"name": "candidate"}, base_dir=Path(temp_dir)
+            )
             self.assertEqual(first.status, "created")
             self.assertEqual(second.status, "exists")
 

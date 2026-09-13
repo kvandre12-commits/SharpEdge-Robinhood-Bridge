@@ -15,6 +15,8 @@ import math
 from datetime import datetime
 from typing import Any
 
+from .contract_selection import resolve_contract_selection
+
 # SPY lists $1 strikes. Centralize so a different underlying is a one-line change.
 STRIKE_INCREMENT = 1.0
 # 0DTE never prices off T=0 (would be intrinsic-only). Floor the clock.
@@ -27,7 +29,9 @@ def _norm_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
 
 
-def bs_price(spot: float, strike: float, t_years: float, iv: float, right: str) -> float:
+def bs_price(
+    spot: float, strike: float, t_years: float, iv: float, right: str
+) -> float:
     """Black-Scholes call/put price with r=q=0. Returns a non-negative premium."""
     right = right.lower()
     if t_years <= 0 or iv <= 0 or spot <= 0 or strike <= 0:
@@ -75,20 +79,39 @@ def build_option_leg(
     right: str,
     *,
     now: datetime | None = None,
-    strike_offset: int = 0,
+    strike_offset: int | None = None,
+    action: str = "buy_to_open",
 ) -> dict[str, Any]:
-    """signal + right -> a single buy-to-open leg with an estimated premium."""
+    """signal + right -> a single options leg with an estimated premium."""
     spot = float(signal.get("spot") or 0)
     iv = float(signal.get("atm_iv") or 0)
-    strike = pick_strike(spot, right, strike_offset)
+    selection = resolve_contract_selection(
+        signal,
+        right,
+        now=now,
+        strike_offset_override=strike_offset,
+    )
+    candidate_offsets = [
+        int(offset) for offset in (selection.get("candidate_strike_offsets") or [])
+    ]
+    strike = pick_strike(spot, right, int(selection["strike_offset_steps"]))
+    candidate_strikes = [
+        pick_strike(spot, right, offset) for offset in candidate_offsets
+    ]
+    selection_context = {
+        **selection,
+        "candidate_strikes": candidate_strikes,
+        "selected_strike": strike,
+    }
     t = time_to_expiry_years(signal, now)
     premium = bs_price(spot, strike, t, iv, right)
     return {
         "right": right.lower(),
         "strike": strike,
         "expiry": signal.get("exp"),
-        "action": "buy_to_open",
+        "action": action,
         "ratio": 1,
         "est_premium": premium,
         "iv": round(iv, 4),
+        "selection_context": selection_context,
     }

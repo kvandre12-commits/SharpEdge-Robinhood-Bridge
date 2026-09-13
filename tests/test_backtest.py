@@ -29,8 +29,12 @@ def _runner(**over):
 
 def _ctx(fresh=True, prob_trend=0.7, prob_range=0.3):
     return AnalyticsContext(
-        available=True, fresh=fresh, note="ctx",
-        prob_trend=prob_trend, prob_range=prob_range, final_bias="WHIP_WAIT",
+        available=True,
+        fresh=fresh,
+        note="ctx",
+        prob_trend=prob_trend,
+        prob_range=prob_range,
+        final_bias="WHIP_WAIT",
     )
 
 
@@ -54,7 +58,9 @@ class GradeSignalTests(unittest.TestCase):
         self.assertIsNone(g.win)
 
     def test_analytics_veto_makes_it_stand_down(self) -> None:
-        g = grade_signal(_runner(), 0.50, analytics=_ctx(prob_trend=0.3, prob_range=0.7))
+        g = grade_signal(
+            _runner(), 0.50, analytics=_ctx(prob_trend=0.3, prob_range=0.7)
+        )
         self.assertEqual(g.action, "stand_down")
         self.assertIn("favors range", g.reason)
 
@@ -62,8 +68,8 @@ class GradeSignalTests(unittest.TestCase):
 class RunBacktestTests(unittest.TestCase):
     def test_aggregates_win_rate_and_edge(self) -> None:
         records = [
-            (_runner(session="d1"), 0.40),   # win  +0.40
-            (_runner(session="d2"), 0.20),   # win  +0.20
+            (_runner(session="d1"), 0.40),  # win  +0.40
+            (_runner(session="d2"), 0.20),  # win  +0.20
             (_runner(session="d3"), -0.30),  # loss -0.30
         ]
         res = run_backtest(records)
@@ -75,15 +81,16 @@ class RunBacktestTests(unittest.TestCase):
 
     def test_stand_downs_excluded_from_trade_stats(self) -> None:
         records = [
-            (_runner(session="d1"), 0.40),                       # trade
+            (_runner(session="d1"), 0.40),  # trade
             (_runner(session="d2", gamma_regime="positive"), 9.0),  # stand down
         ]
         res = run_backtest(records)
         self.assertEqual(res.n_signals, 2)
         self.assertEqual(res.n_trades, 1)
         # the stand-down reason is still bucketed for state analysis
-        self.assertIn("sticky day but price not at an edge to fade",
-                      [r for r in res.by_reason])
+        self.assertIn(
+            "sticky day but price not at an edge to fade", [r for r in res.by_reason]
+        )
 
     def test_point_in_time_analytics_veto_applied(self) -> None:
         recs = [(_runner(session="d1"), 0.50)]

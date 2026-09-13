@@ -33,11 +33,17 @@ def plan_command(candidate: str, payload: dict[str, Any] | None = None) -> Comma
     if spec.route == "public_mcp_read":
         notes.append("Read/research command. No live-order authority implied.")
     if spec.route == "chatgpt_delegate":
-        notes.append("Route through approval-gated delegate flow, not direct autonomous submission.")
+        notes.append(
+            "Route through approval-gated delegate flow, not direct autonomous submission."
+        )
     if spec.route == "custom_logic_required":
-        notes.append("This repo is the right place to implement new handler logic for this command.")
+        notes.append(
+            "This repo is the right place to implement new handler logic for this command."
+        )
     if spec.route == "custom_logic_local":
-        notes.append("This command is handled locally by SharpEdge Robinhood Bridge custom logic.")
+        notes.append(
+            "This command is handled locally by SharpEdge Robinhood Bridge custom logic."
+        )
 
     return CommandPlan(
         candidate=candidate,

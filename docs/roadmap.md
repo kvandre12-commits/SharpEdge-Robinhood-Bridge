@@ -51,6 +51,7 @@ Add an optional authenticated capability check path so the repo can compare:
 Add adapters for:
 
 - public MCP read paths
+- cockpit signal -> broker handoff planning (`docs/cockpit_execution_adapter.md`)
 - delegate handoff generation
 - custom logic execution backends
 

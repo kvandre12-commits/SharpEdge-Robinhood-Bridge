@@ -40,7 +40,9 @@ _ALIAS_TO_KEY = {
 
 def normalize_workflow_state(value: str) -> WorkflowState | None:
     normalized = " ".join(str(value or "").strip().lower().replace("_", " ").split())
-    state_key = _ALIAS_TO_KEY.get(normalized) or _ALIAS_TO_KEY.get(normalized.replace(" ", "_"))
+    state_key = _ALIAS_TO_KEY.get(normalized) or _ALIAS_TO_KEY.get(
+        normalized.replace(" ", "_")
+    )
     if state_key is None:
         return None
     return _STATE_BY_KEY[state_key]

@@ -72,10 +72,11 @@ Custom-logic candidates we can build next:
 - `docs/command_policy.md`
 - `docs/governance_model.md`
 - `docs/watchlist_workflow.md`
+- `docs/cockpit_execution_adapter.md`
 - `docs/app_ready_v0_1_0.md`
 - `docs/roadmap.md`
 
-Those files define what belongs here, what does not, and how command support should be classified without lying to ourselves. `docs/app_ready_v0_1_0.md` is the cleanest source for early app-conversion wording.
+Those files define what belongs here, what does not, and how command support should be classified without lying to ourselves. `docs/cockpit_execution_adapter.md` is the source of truth for wiring cockpit signal artifacts into approval-gated broker handoff planning. `docs/app_ready_v0_1_0.md` is the cleanest source for early app-conversion wording.
 
 ## CLI
 
@@ -101,6 +102,19 @@ Build a command plan:
 
 ```bash
 python -m sharpedge_robinhood_bridge plan order_submit --payload '{"symbol":"SPY"}'
+```
+
+Plan a broker handoff directly from the current cockpit signal:
+
+```bash
+python -m sharpedge_robinhood_bridge signal-plan
+python -m sharpedge_robinhood_bridge signal-plan --test
+```
+
+Write the stable cockpit-to-broker handoff artifact:
+
+```bash
+python -m sharpedge_robinhood_bridge signal-handoff
 ```
 
 ## Dev test

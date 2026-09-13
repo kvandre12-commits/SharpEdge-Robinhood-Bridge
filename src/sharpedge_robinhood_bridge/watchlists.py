@@ -5,7 +5,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .workflow_states import normalize_workflow_state, workflow_state_labels, workflow_state_order
+from .workflow_states import (
+    normalize_workflow_state,
+    workflow_state_labels,
+    workflow_state_order,
+)
 
 STORE_DIR = "outputs"
 STORE_NAME = "watchlists.json"
@@ -38,7 +42,10 @@ def _load_store(base_dir: Path | None = None) -> dict[str, Any]:
     watchlists = payload.get("watchlists")
     if not isinstance(watchlists, list):
         return _default_store()
-    return {"schema_version": payload.get("schema_version", SCHEMA_VERSION), "watchlists": watchlists}
+    return {
+        "schema_version": payload.get("schema_version", SCHEMA_VERSION),
+        "watchlists": watchlists,
+    }
 
 
 def _save_store(payload: dict[str, Any], base_dir: Path | None = None) -> Path:
@@ -84,15 +91,21 @@ def _sorted_watchlists(store: dict[str, Any]) -> list[dict[str, Any]]:
     )
 
 
-def create_watchlist(payload: dict[str, Any], *, base_dir: Path | None = None) -> dict[str, Any]:
-    requested_name = str(payload.get("name") or payload.get("workflow_state") or "").strip()
+def create_watchlist(
+    payload: dict[str, Any], *, base_dir: Path | None = None
+) -> dict[str, Any]:
+    requested_name = str(
+        payload.get("name") or payload.get("workflow_state") or ""
+    ).strip()
     if not requested_name:
         raise ValueError("create_watchlist requires 'name' or 'workflow_state'")
 
     workflow_state = normalize_workflow_state(requested_name)
     if workflow_state is None:
         allowed = ", ".join(workflow_state_labels())
-        raise ValueError(f"unknown workflow state '{requested_name}'. allowed states: {allowed}")
+        raise ValueError(
+            f"unknown workflow state '{requested_name}'. allowed states: {allowed}"
+        )
 
     symbols = _normalize_symbols(payload.get("symbols"))
     note = str(payload.get("note") or "").strip()
@@ -133,7 +146,9 @@ def create_watchlist(payload: dict[str, Any], *, base_dir: Path | None = None) -
     }
 
 
-def get_watchlists(payload: dict[str, Any], *, base_dir: Path | None = None) -> dict[str, Any]:
+def get_watchlists(
+    payload: dict[str, Any], *, base_dir: Path | None = None
+) -> dict[str, Any]:
     del payload
     store = _load_store(base_dir)
     watchlists = _sorted_watchlists(store)

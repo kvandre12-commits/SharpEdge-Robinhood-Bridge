@@ -85,11 +85,12 @@ def load_execution_state(
         return AnalyticsContext(False, False, f"no analytics artifact at {path}")
 
     try:
-        rows = [
-            r
-            for r in csv.DictReader(path.open("r", encoding="utf-8", newline=""))
-            if (r.get("symbol") or "").upper() == symbol.upper()
-        ]
+        with path.open("r", encoding="utf-8", newline="") as handle:
+            rows = [
+                r
+                for r in csv.DictReader(handle)
+                if (r.get("symbol") or "").upper() == symbol.upper()
+            ]
     except (OSError, csv.Error) as exc:
         return AnalyticsContext(False, False, f"unreadable analytics artifact: {exc}")
 
