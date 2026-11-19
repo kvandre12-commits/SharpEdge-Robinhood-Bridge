@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -41,9 +42,22 @@ def _total_debit(leads: list[dict[str, Any]]) -> float:
     )
 
 
+def _validated_thesis(lead: dict[str, Any]) -> dict[str, Any]:
+    thesis = dict((lead.get("entry_handoff") or {}).get("entry_thesis_snapshot") or {})
+    thesis_id = thesis.pop("thesis_id", None)
+    canonical = json.dumps(thesis, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    observed = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    if not thesis or thesis.get("schema") != "sharpedge.helios_entry_thesis.v1":
+        raise ValueError("immutable Helios entry thesis is missing")
+    if thesis_id != observed:
+        raise ValueError("Helios entry thesis hash mismatch")
+    return {**thesis, "thesis_id": thesis_id}
+
+
 def _intent(lead: dict[str, Any], rung: dict[str, Any]) -> OrderIntent:
     symbol = str(lead.get("symbol") or "").upper()
     premium = round(float(rung.get("limit_reference") or 0.0), 2)
+    thesis = _validated_thesis(lead)
     leg = {
         "right": "call",
         "strike": float(rung["strike"]),
@@ -79,6 +93,8 @@ def _intent(lead: dict[str, Any], rung: dict[str, Any]) -> OrderIntent:
             "trigger_id": lead.get("lead_id"),
             "wallet_cap_dollars": MAX_WALLET_DOLLARS,
             "seller_handoff_requires_verified_fill": True,
+            "entry_thesis_snapshot": thesis,
+            "owner_thesis_policy": "context_may_tighten_but_never_loosen_exit_rules",
         },
     )
 
@@ -104,6 +120,11 @@ def build_handoff(run: dict[str, Any], *, now: datetime) -> dict[str, Any]:
         blockers.append("no_approved_helios_leads")
     if debit <= 0 or debit > MAX_WALLET_DOLLARS:
         blockers.append("global_wallet_debit_invalid")
+    for lead in leads:
+        try:
+            _validated_thesis(lead)
+        except ValueError:
+            blockers.append(f"invalid_entry_thesis:{str(lead.get('symbol') or '').upper()}")
 
     steps: list[dict[str, Any]] = []
     blocked_leads: list[dict[str, Any]] = []
@@ -161,6 +182,13 @@ def build_handoff(run: dict[str, Any], *, now: datetime) -> dict[str, Any]:
             "next_state": "OPEN_POSITION",
             "requires_verified_fill_receipts": True,
             "seller_may_assume_ownership_before_receipt": False,
+            "preserve_entry_thesis_snapshot": True,
+            "owner_precedence": [
+                "verified_position_facts",
+                "hard_risk_expiry_liquidity_rules",
+                "broken_thesis_may_accelerate_exit",
+                "valid_thesis_cannot_delay_mandatory_exit",
+            ],
         },
     }
 
