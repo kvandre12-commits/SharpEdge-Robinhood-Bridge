@@ -23,12 +23,14 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
-DEFAULT_PATH = Path(
-    os.path.expanduser("~/SharpEdge-System/outputs/execution_state_daily.csv")
-)
+from .paths import execution_state_csv as _execution_state_csv
+
+DEFAULT_PATH = _execution_state_csv()
 # A daily artifact older than this is not trusted as live confirmation.
 DEFAULT_MAX_AGE_DAYS = 5
-DEFAULT_DB_PATH = Path(os.path.expanduser("~/SharpEdge-System/data/spy_truth.db"))
+from .paths import db_path as _bridge_db_path
+
+DEFAULT_DB_PATH = _bridge_db_path()
 # Pipeline tables may trail bars_daily by at most this many trading sessions
 # before the whole daily-analytics lane is demoted (see
 # assess_pipeline_freshness). 1 absorbs a normal ingest-ordering delay.

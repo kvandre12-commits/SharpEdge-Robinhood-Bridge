@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from .analytics_context import AnalyticsContext, load_execution_state
+from .paths import outputs_dir, signal_path
 from .option_leg import build_option_leg
 from .router import plan_command
 from .sweep_reclaim import detect_sweep_reclaim
@@ -624,7 +625,7 @@ def _fade_decision(signal, spot, analytics):
 
 
 def load_signal(path: Path | None = None) -> dict[str, Any]:
-    path = path or Path(os.path.expanduser("~/SharpEdge-System/outputs/signal.json"))
+    path = path or signal_path()
     if not path.exists():
         return {}
     try:
@@ -634,7 +635,7 @@ def load_signal(path: Path | None = None) -> dict[str, Any]:
 
 
 def write_artifact(result: dict[str, Any], out_dir: Path | None = None) -> Path:
-    out_dir = out_dir or Path(os.path.expanduser("~/SharpEdge-System/outputs"))
+    out_dir = out_dir or outputs_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = out_dir / f"trade_intent_{stamp}.json"

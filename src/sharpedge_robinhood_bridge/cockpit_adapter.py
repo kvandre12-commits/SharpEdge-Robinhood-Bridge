@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Any
 
 from .payload_contracts import build_connector_payload_contracts
+from .paths import outputs_dir, signal_path
 from .position_feedback import extract_broker_steps, load_position_feedback
 from .trade_intent import decide, prepare_trade
 
-DEFAULT_SIGNAL_PATH = Path(os.path.expanduser("~/SharpEdge-System/outputs/signal.json"))
-DEFAULT_OUTPUT_DIR = Path(os.path.expanduser("~/SharpEdge-System/outputs"))
+DEFAULT_SIGNAL_PATH = signal_path()
+DEFAULT_OUTPUT_DIR = outputs_dir()
 DEFAULT_COMMAND = "order_submit"
 DEFAULT_LATEST_NAME = "robinhood_execution_handoff.json"
 HANDOFF_SCHEMA = "sharpedge.robinhood_execution_handoff.v1"

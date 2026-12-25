@@ -20,9 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-DEFAULT_PATH = Path(
-    os.path.expanduser("~/uw-challenge/outputs/whale_conviction_latest.json")
-)
+DEFAULT_PATH = Path(os.getenv("WHALE_CONTEXT_PATH") or os.path.expanduser("~/uw-challenge/outputs/whale_conviction_latest.json"))
 DEFAULT_MAX_AGE_MINUTES = 30.0
 
 # Only a STRONG, unambiguous whale read may veto a directional trade. These
