@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from .credit_spread_snapshot import bucket_credit_spreads, snapshot_credit_spreads
 from .models import CommandExecutionResult
 from .router import plan_command
 from .watchlists import create_watchlist, get_watchlists
@@ -10,6 +11,8 @@ from .watchlists import create_watchlist, get_watchlists
 _HANDLER_MAP = {
     "create_watchlist": create_watchlist,
     "get_watchlists": get_watchlists,
+    "snapshot_credit_spreads": snapshot_credit_spreads,
+    "bucket_credit_spreads": bucket_credit_spreads,
 }
 
 

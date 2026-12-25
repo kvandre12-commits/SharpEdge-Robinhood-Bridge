@@ -27,6 +27,8 @@ from typing import Any
 from .analytics_context import AnalyticsContext, load_execution_state
 from .option_leg import build_option_leg
 from .router import plan_command
+from .sweep_reclaim import detect_sweep_reclaim
+from .whale_veto import apply_whale_veto
 
 # --------------------------------------------------------------------------
 # Risk guardrails (tiny live size). Tunable, but conservative by default.
@@ -195,7 +197,14 @@ EXIT_LIMIT_DISCOUNT = 0.02
 
 def _load_analytics(signal, analytics):
     if analytics is None:
-        analytics = load_execution_state(symbol=signal.get("symbol", "SPY"))
+        # Pipeline staleness guard (2026-12-24): analytics may only confirm
+        # when features/execution_state keep pace with bars_daily. Missing
+        # DB -> guard demotes (fresh=False) with a visible note. Tighten-only.
+        analytics = load_execution_state(
+            symbol=signal.get("symbol", "SPY"),
+            db_path=None,  # None => DEFAULT_DB_PATH inside the guard
+            bars_symbol=signal.get("symbol", "SPY"),
+        )
     return analytics
 
 
@@ -486,7 +495,11 @@ def _runner_decision(signal, spot, analytics):
             f"[analytics: {analytics.note}]"
         ),
     )
-    return {"action": "trade", "reason": "confirmed bullish runner", "intent": intent}
+    return apply_whale_veto(
+        {"action": "trade", "reason": "confirmed bullish runner", "intent": intent},
+        right="call",
+        signal=signal,
+    )
 
 
 def _fade_decision(signal, spot, analytics):
@@ -497,6 +510,36 @@ def _fade_decision(signal, spot, analytics):
     reached an edge - mid-range there is nothing to fade. A fresh TREND-dominant
     daily read vetoes the fade (the edge is more likely to break than revert).
     """
+    # Liquidity-sweep override. A failed breakdown below support (or breakout
+    # above resistance) that has ALREADY RECLAIMED is the highest-conviction
+    # fade of all -- but the near-edge logic below misses it, because price is
+    # back INSIDE the wall by the time the stops are run. Catch it first.
+    # Still honors the tighten-only trend veto and the whale veto; still routes
+    # through the operator-confirm gate downstream. Finds the setup; never submits.
+    sweep = detect_sweep_reclaim(signal)
+    if sweep["detected"]:
+        analytics = _load_analytics(signal, analytics)
+        if _trend_favored(analytics):
+            return {
+                "action": "stand_down",
+                "reason": (
+                    f"{sweep['reason']} but daily regime favors trend "
+                    f"(P_trend {analytics.prob_trend:.2f} > P_range "
+                    f"{analytics.prob_range:.2f}) - sweep fade vetoed"
+                ),
+                "intent": None,
+            }
+        intent = _option_intent(
+            signal,
+            sweep["right"],
+            f"{sweep['intent_hint']['rationale']} [analytics: {analytics.note}]",
+        )
+        return apply_whale_veto(
+            {"action": "trade", "reason": sweep["reason"], "intent": intent},
+            right=sweep["right"],
+            signal=signal,
+        )
+
     cw, pw = signal.get("call_wall"), signal.get("put_wall")
     magnet = signal.get("pin") or signal.get("max_pain")
 
@@ -573,7 +616,11 @@ def _fade_decision(signal, spot, analytics):
             f"{tag_txt}. [analytics: {analytics.note}]"
         ),
     )
-    return {"action": "trade", "reason": f"{reason} ({conviction})", "intent": intent}
+    return apply_whale_veto(
+        {"action": "trade", "reason": f"{reason} ({conviction})", "intent": intent},
+        right=right,
+        signal=signal,
+    )
 
 
 def load_signal(path: Path | None = None) -> dict[str, Any]:

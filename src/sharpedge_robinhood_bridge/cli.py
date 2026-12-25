@@ -12,6 +12,7 @@ from .cockpit_adapter import (
 )
 from .executor import run_command
 from .router import plan_command
+from .watch import watch_decide
 
 
 def _parse_payload(raw_payload: str) -> dict[str, Any]:
@@ -57,6 +58,19 @@ def build_parser() -> argparse.ArgumentParser:
     signal_handoff_parser.add_argument(
         "--latest-name", default="robinhood_execution_handoff.json"
     )
+
+    watch_parser = subparsers.add_parser(
+        "watch",
+        help="Live decide() watcher: re-read signal.json and print read + verdict.",
+    )
+    watch_parser.add_argument("--signal", default="")
+    watch_parser.add_argument("--interval", type=float, default=5.0)
+    watch_parser.add_argument(
+        "--iterations", type=int, default=0, help="0 = loop forever (Ctrl+C to stop)."
+    )
+    watch_parser.add_argument(
+        "--html", default="", help="Write a self-refreshing HTML snapshot to this path."
+    )
     return parser
 
 
@@ -77,6 +91,18 @@ def main() -> None:
 
         plan = plan_command(args.capability, payload)
         print(json.dumps(plan.to_dict(), indent=2, sort_keys=True))
+        return
+
+    if args.command == "watch":
+        try:
+            watch_decide(
+                signal_path=_resolve_path(getattr(args, "signal", "")),
+                interval=args.interval,
+                iterations=args.iterations or None,
+                html_path=_resolve_path(getattr(args, "html", "")),
+            )
+        except KeyboardInterrupt:
+            print("\nwatcher stopped.")
         return
 
     signal_path = _resolve_path(getattr(args, "signal", ""))

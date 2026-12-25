@@ -57,6 +57,8 @@ Implemented custom logic:
 
 - `create_watchlist` — create a workflow-state watchlist for organizing trading ideas
 - `get_watchlists` — retrieve all local workflow-state watchlists available to the user
+- `snapshot_credit_spreads` — capture the close-side 1DTE call/put credit-spread universe from a chain snapshot
+- `bucket_credit_spreads` — score the next-open chain vs. the stored close snapshot and bucket the overnight slashers (default -90 / -75 / -45)
 
 Custom-logic candidates we can build next:
 
