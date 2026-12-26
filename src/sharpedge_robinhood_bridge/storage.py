@@ -123,3 +123,32 @@ def retrieve_path(handle: str) -> Path:
     """Verified archive path (read-only). Extraction lives SE-side."""
     asset = resolve(handle)
     return Path(asset["archive_path"])
+
+
+def search(query: str = "", backend: str | None = None, tier: str | None = None) -> list[dict]:
+    """VSN search delegation: canonical SE search when reachable,
+    else name/path substring over the fallback resolver."""
+    canon = _canonical()
+    if canon:
+        try:
+            from cockpit.virtual_storage import search as _vsn_search  # type: ignore
+            return [a.to_dict() for a in _vsn_search(query, backend=backend, tier=tier)]
+        except Exception:
+            pass
+    out = list_assets(backend=backend, tier=tier)
+    if not query:
+        return out
+    q = query.lower()
+    return [a for a in out if q in a["name"].lower() or q in a["original_path"].lower()]
+
+
+def fetch_member(handle: str, relpath: str) -> Path:
+    """Lazy member retrieval via SE VSN cache (canonical path).
+
+    Falls back to StorageError if SE is unreachable — Bridge never
+    extracts unverified bytes itself."""
+    canon = _canonical()
+    if not canon:
+        raise StorageError("SE virtual_storage unreachable; cannot fetch members from Bridge")
+    from cockpit.virtual_storage import fetch as _vsn_fetch  # type: ignore
+    return _vsn_fetch(handle, relpath)
