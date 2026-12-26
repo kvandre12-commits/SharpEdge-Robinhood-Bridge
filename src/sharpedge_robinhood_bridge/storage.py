@@ -152,3 +152,34 @@ def fetch_member(handle: str, relpath: str) -> Path:
         raise StorageError("SE virtual_storage unreachable; cannot fetch members from Bridge")
     from cockpit.virtual_storage import fetch as _vsn_fetch  # type: ignore
     return _vsn_fetch(handle, relpath)
+
+
+# --- Virtual Compute Network delegation (discover/submit only) -----------
+
+def _vcn():
+    canon = _canonical()
+    if not canon:
+        raise StorageError("SE virtual_compute unreachable from Bridge")
+    from cockpit.virtual_compute import discover, submit_job, get_job  # type: ignore
+    return discover, submit_job, get_job
+
+
+def discover_workers(capability: str | None = None, gpu: bool = False) -> list[dict]:
+    """Discover VCN workers (canonical SE registry)."""
+    discover_fn, _, _ = _vcn()
+    return [{k: w.get(k) for k in ("worker_id", "os", "arch", "cpu_count",
+                                    "capabilities", "gpu", "status")}
+            for w in discover_fn(capability, gpu=gpu)]
+
+
+def submit_compute_job(kind: str, payload: dict | None = None,
+                       needs_gpu: bool = False, title: str = "") -> str:
+    """Submit a VCN job; returns job_id. Execution happens on workers."""
+    _, submit_fn, _ = _vcn()
+    return submit_fn(kind, payload=payload, title=title,
+                     needs={"gpu": True, "capabilities": ["gpu-render"]} if needs_gpu else {})
+
+
+def compute_job(job_id: str) -> dict:
+    _, _, get_fn = _vcn()
+    return get_fn(job_id)
